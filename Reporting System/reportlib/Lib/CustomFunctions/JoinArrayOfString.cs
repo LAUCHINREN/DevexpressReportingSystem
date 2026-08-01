@@ -47,7 +47,7 @@ namespace ReportLib.Lib.CustomFunctions
 					result = ((List<string>)item).Aggregate("", (s, s1) => $"{s}{(s.Length > 0 ? delim : "")}{s1}");
 					//Console.WriteLine($"Join: 03, is string[] {result}");
 				}
-				if (item != null && Utils.IsNumericType(item))
+				if (item != null && IsNumericType(item))
 				{
 					result = ((object[])item).Aggregate("", (s, s1) => $"{s}{(s.Length > 0 ? delim : "")}{s1.ToString()}");
 					//Console.WriteLine($"Join: 04, is numeric {result}");
@@ -91,7 +91,8 @@ namespace ReportLib.Lib.CustomFunctions
 		{
 			return typeof(string);
 		}
-		/*public static bool IsNumericType(object o)
+
+		private static bool IsNumericType(object o)
 		{
 			switch (Type.GetTypeCode(o.GetType()))
 			{
@@ -110,7 +111,7 @@ namespace ReportLib.Lib.CustomFunctions
 				default:
 					return false;
 			}
-		}*/
+		}
 	}
 
 	/*public class JoinArrayOfString : ICustomFunctionOperatorBrowsable
