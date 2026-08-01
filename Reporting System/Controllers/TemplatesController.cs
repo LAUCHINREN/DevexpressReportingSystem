@@ -1,3 +1,5 @@
+using DevExpress.XtraPrinting;
+using DevExpress.XtraReports.Services;
 using DevExpress.XtraReports.UI;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -5,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using Reporting_System.Data;
 using Reporting_System.Data.Entities;
 using Reporting_System.Storage;
+using System.Text;
 
 namespace Reporting_System.Controllers;
 
@@ -133,6 +136,43 @@ public class TemplatesController : Controller
         ViewBag.TemplateName = template.Name;
         var model = modelBuilder.Report(id.ToString()).BuildModel();
         return View(model);
+    }
+
+    public async Task<IActionResult> Preview(Guid id)
+    {
+        var template = await _db.Templates.FindAsync(id);
+        if (template == null) return NotFound();
+
+        if (template.CurrentVersionId == null)
+        {
+            TempData["Error"] = "This template has no saved design yet.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        ViewBag.TemplateId = id;
+        ViewBag.TemplateName = template.Name;
+        return View();
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Export(Guid id, string format, [FromServices] IReportProvider reportProvider)
+    {
+        var template = await _db.Templates.FindAsync(id);
+        if (template == null) return NotFound();
+
+        var report = reportProvider.GetReport(id.ToString(), null!);
+        report.CreateDocument();
+
+        using var ms = new MemoryStream();
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+        {
+            report.ExportToCsv(ms, new CsvExportOptions(",", Encoding.UTF8, TextExportMode.Text));
+            return File(ms.ToArray(), "text/csv", $"{template.Name}.csv");
+        }
+
+        report.ExportToPdf(ms);
+        return File(ms.ToArray(), "application/pdf", $"{template.Name}.pdf");
     }
 
     [HttpPost]

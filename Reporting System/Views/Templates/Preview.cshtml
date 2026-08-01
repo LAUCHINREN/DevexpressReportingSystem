@@ -1,0 +1,60 @@
+@{
+    ViewData["Title"] = "Preview - " + ViewBag.TemplateName;
+    Layout = null;
+
+    var viewerRender = Html.DevExpress().WebDocumentViewer("documentViewer")
+        .Height("100%")
+        .Bind(((Guid)ViewBag.TemplateId).ToString());
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/css/viewer.part.bundle.css" />
+    <link rel="stylesheet" href="~/css/dx.material.blue.light.bundle.css" />
+    <link href="~/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        html, body { height: 100%; margin: 0; }
+        #topbar { height: 44px; display: flex; align-items: center; padding: 0 12px; background: #1b1b28; color: #fff; gap: 16px; }
+        #topbar a { color: #fff; text-decoration: none; }
+        #body { display: flex; height: calc(100% - 44px); }
+        #viewerHost { flex: 1 1 auto; }
+        #exportPanel { width: 280px; flex: 0 0 auto; padding: 16px; border-left: 1px solid #ddd; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div id="topbar">
+        <a href="/Templates">&larr; Templates</a>
+        <span>@ViewBag.TemplateName</span>
+    </div>
+    <div id="body">
+        <div id="viewerHost">
+            @viewerRender.RenderHtml()
+        </div>
+        <div id="exportPanel">
+            <h5>Export</h5>
+            @if (TempData["Error"] != null)
+            {
+                <div class="alert alert-danger">@TempData["Error"]</div>
+            }
+            <form asp-controller="Templates" asp-action="Export" asp-route-id="@ViewBag.TemplateId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label">Format</label>
+                    <select name="format" class="form-select">
+                        <option value="pdf">PDF</option>
+                        <option value="csv">CSV</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Export &amp; Download</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/js/reporting.thirdparty.bundle.js"></script>
+    <script src="~/js/viewer.part.bundle.js"></script>
+    @viewerRender.RenderScripts()
+</body>
+</html>

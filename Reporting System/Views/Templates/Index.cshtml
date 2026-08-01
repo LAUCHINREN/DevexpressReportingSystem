@@ -43,6 +43,10 @@ else
                     <td>@t.UpdatedAt.ToLocalTime().ToString("g")</td>
                     <td class="text-end">
                         <a asp-action="Designer" asp-route-id="@t.Id" class="btn btn-sm btn-outline-primary">Open Designer</a>
+                        @if (t.CurrentVersionId != null)
+                        {
+                            <a asp-action="Preview" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">Preview</a>
+                        }
                         <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="d-inline"
                               onsubmit="return confirm('Delete template &quot;@t.Name&quot;?');">
                             <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
