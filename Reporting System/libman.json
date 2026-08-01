@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "defaultProvider": "filesystem",
+  "libraries": [
+    {
+      "library": "node_modules/devexpress-richedit/dist/icons/",
+      "destination": "wwwroot/css/icons",
+      "files": [ "dxre-icons.ttf", "dxre-icons.woff", "dxre-icons.woff2" ]
+    },
+    {
+      "library": "node_modules/ace-builds/css/",
+      "destination": "wwwroot/css/ace",
+      "files": [ "*.png", "*.svg" ]
+    },
+    {
+      "library": "node_modules/devextreme-dist/css/icons/",
+      "destination": "wwwroot/css/icons",
+      "files": [
+        "dxiconsmaterial.ttf", "dxiconsmaterial.woff", "dxiconsmaterial.woff2",
+        "dxicons.ttf", "dxicons.woff2", "dxicons.woff"
+      ]
+    }
+  ]
+}

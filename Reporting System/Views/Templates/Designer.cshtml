@@ -1,0 +1,42 @@
+@model DevExpress.XtraReports.Web.ReportDesigner.ReportDesignerModel
+@{
+    ViewData["Title"] = "Designer - " + ViewBag.TemplateName;
+    Layout = null;
+
+    var designerRender = Html.DevExpress().ReportDesigner("reportDesigner")
+        .Height("100%")
+        .ClientSideModelSettings(configure =>
+        {
+            configure.IncludeCldrData = false;
+            configure.IncludeCldrSupplemental = false;
+        })
+        .Bind(Model);
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"]</title>
+    <link href="~/css/dx-reporting-skeleton-screen.css" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/viewer.part.bundle.css" />
+    <link rel="stylesheet" href="~/css/designer.part.bundle.css" />
+    <link rel="stylesheet" href="~/css/ace/ace.bundle.css" />
+    <link rel="stylesheet" href="~/css/dx.material.blue.light.bundle.css" />
+    <style>html, body { height: 100%; margin: 0; } #topbar { height: 44px; display: flex; align-items: center; padding: 0 12px; background: #1b1b28; color: #fff; } #topbar a { color: #fff; text-decoration: none; margin-right: 16px; } #designerHost { height: calc(100% - 44px); }</style>
+</head>
+<body>
+    <div id="topbar">
+        <a href="/Templates">&larr; Templates</a>
+        <span>@ViewBag.TemplateName</span>
+    </div>
+    <div id="designerHost">
+        @designerRender.RenderHtml()
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/js/reporting.thirdparty.bundle.js"></script>
+    <script src="~/js/viewer.part.bundle.js"></script>
+    <script src="~/js/designer.part.bundle.js"></script>
+    @designerRender.RenderScripts()
+</body>
+</html>

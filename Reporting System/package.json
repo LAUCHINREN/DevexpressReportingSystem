@@ -1,0 +1,16 @@
+{
+  "name": "Reporting_System",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "dependencies": {
+    "@devexpress/analytics-core": "25.1.6",
+    "bootstrap": "^5.3.8",
+    "devexpress-reporting": "25.1.6",
+    "devexpress-richedit": "25.1.6",
+    "devextreme-dist": "25.1.6",
+    "ace-builds": "^1.36.0",
+    "knockout": "^3.5.1",
+    "jszip": "^3.10.1"
+  }
+}

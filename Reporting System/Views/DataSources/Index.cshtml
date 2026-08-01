@@ -1,0 +1,47 @@
+@model List<DataSource>
+@{
+    ViewData["Title"] = "Data Sources";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Data Sources</h2>
+    <a asp-action="Upload" class="btn btn-primary">+ Upload JSON</a>
+</div>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">No data sources yet. Upload a JSON file to get started.</div>
+}
+else
+{
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Updated</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var d in Model)
+            {
+                <tr>
+                    <td>@d.Name</td>
+                    <td>@d.UpdatedAt.ToLocalTime().ToString("g")</td>
+                    <td class="text-end">
+                        <a asp-action="Preview" asp-route-id="@d.Id" class="btn btn-sm btn-outline-secondary">Preview</a>
+                        <form asp-action="Delete" asp-route-id="@d.Id" method="post" class="d-inline"
+                              onsubmit="return confirm('Delete data source &quot;@d.Name&quot;?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
