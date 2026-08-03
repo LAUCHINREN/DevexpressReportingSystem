@@ -38,7 +38,7 @@ public class TemplatesController : Controller
 
         ViewBag.CanDesign = await _access.CanDesignAsync();
         ViewBag.CanPreview = await _access.CanPreviewAsync();
-        ViewBag.CanDelete = await _access.IsMasterAsync() || await _access.IsAdminAsync();
+        ViewBag.CanDelete = await _access.CanDesignAsync();
         return View(templates);
     }
 
@@ -183,11 +183,22 @@ public class TemplatesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        // Deletion isn't one of the grantable permissions — masters (and admin) only.
-        if (!await _access.IsMasterAsync() && !await _access.IsAdminAsync()) return Forbid();
+        if (!await _access.CanDesignAsync()) return Forbid();
 
-        var template = await GetOwnedTemplateAsync(id);
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return NotFound();
+
+        var template = await _db.Templates.Include(t => t.Versions)
+            .FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
         if (template == null) return NotFound();
+
+        foreach (var version in template.Versions)
+            _store.Delete(version.FileRelativePath);
+
+        // Template.CurrentVersionId <-> TemplateVersion.TemplateId is a circular FK
+        // reference, so both sides must be cleared before either row can be removed.
+        template.CurrentVersionId = null;
+        await _db.SaveChangesAsync();
 
         _db.Templates.Remove(template);
         await _db.SaveChangesAsync();

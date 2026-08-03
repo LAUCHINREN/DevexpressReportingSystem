@@ -33,7 +33,7 @@ public class DataSourcesController : Controller
             .ToListAsync();
 
         ViewBag.CanUpload = await _access.CanDesignAsync();
-        ViewBag.CanDelete = await _access.IsMasterAsync() || await _access.IsAdminAsync();
+        ViewBag.CanDelete = await _access.CanDesignAsync();
         return View(items);
     }
 
@@ -109,7 +109,7 @@ public class DataSourcesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        if (!await _access.IsMasterAsync() && !await _access.IsAdminAsync()) return Forbid();
+        if (!await _access.CanDesignAsync()) return Forbid();
 
         var ds = await GetOwnedDataSourceAsync(id);
         if (ds == null) return NotFound();
