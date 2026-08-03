@@ -3,7 +3,8 @@ namespace Reporting_System.Data.Entities;
 public class Template
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid TenantId { get; set; } = Tenancy.DefaultTenantId;
+    public Guid CompanyId { get; set; }
+    public Company? Company { get; set; }
     public string Name { get; set; } = "";
     public TemplateType Type { get; set; }
     public TemplateOrigin Origin { get; set; }

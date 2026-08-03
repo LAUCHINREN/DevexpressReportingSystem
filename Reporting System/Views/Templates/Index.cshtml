@@ -1,11 +1,17 @@
 @model List<Template>
 @{
     ViewData["Title"] = "Templates";
+    bool canDesign = ViewBag.CanDesign;
+    bool canPreview = ViewBag.CanPreview;
+    bool canDelete = ViewBag.CanDelete;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>Templates</h2>
-    <a asp-action="New" class="btn btn-primary">+ New Template</a>
+    @if (canDesign)
+    {
+        <a asp-action="New" class="btn btn-primary">+ New Template</a>
+    }
 </div>
 
 @if (TempData["Error"] != null)
@@ -42,15 +48,21 @@ else
                     <td>@t.Versions.Count</td>
                     <td>@t.UpdatedAt.ToLocalTime().ToString("g")</td>
                     <td class="text-end">
-                        <a asp-action="Designer" asp-route-id="@t.Id" class="btn btn-sm btn-outline-primary">Open Designer</a>
-                        @if (t.CurrentVersionId != null)
+                        @if (canDesign)
+                        {
+                            <a asp-action="Designer" asp-route-id="@t.Id" class="btn btn-sm btn-outline-primary">Open Designer</a>
+                        }
+                        @if (canPreview && t.CurrentVersionId != null)
                         {
                             <a asp-action="Preview" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">Preview</a>
                         }
-                        <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="d-inline"
-                              onsubmit="return confirm('Delete template &quot;@t.Name&quot;?');">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                        </form>
+                        @if (canDelete)
+                        {
+                            <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="d-inline"
+                                  onsubmit="return confirm('Delete template &quot;@t.Name&quot;?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        }
                     </td>
                 </tr>
             }

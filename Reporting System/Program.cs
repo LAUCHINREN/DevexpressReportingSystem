@@ -4,9 +4,12 @@ using DevExpress.XtraReports.Expressions;
 using DevExpress.XtraReports.Security;
 using DevExpress.XtraReports.Services;
 using DevExpress.XtraReports.Web.Extensions;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Reporting_System.Data;
+using Reporting_System.Data.Entities;
 using Reporting_System.Reporting;
+using Reporting_System.Security;
 using Reporting_System.Storage;
 using ReportLib.Lib.CustomFunctions;
 
@@ -17,7 +20,25 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AppDb")));
 
-builder.Services.AddSingleton<IReportFileStore, LocalReportFileStore>();
+builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
+    {
+        options.Password.RequiredLength = 8;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequireUppercase = false;
+        options.SignIn.RequireConfirmedAccount = false;
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddDefaultTokenProviders();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.LogoutPath = "/Account/Logout";
+});
+
+builder.Services.AddScoped<IReportFileStore, DbReportFileStore>();
+builder.Services.AddScoped<CurrentUserContext>();
 builder.Services.AddScoped<ReportGenerationService>();
 
 builder.Services.AddHttpContextAccessor();
@@ -53,6 +74,11 @@ CustomFunctions.Register(new Tpl());
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    await DataSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+}
+
 app.UseDevExpressControls();
 
 if (!app.Environment.IsDevelopment())
@@ -69,6 +95,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(

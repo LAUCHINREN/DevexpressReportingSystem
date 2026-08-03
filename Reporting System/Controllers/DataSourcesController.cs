@@ -1,34 +1,57 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json.Linq;
 using Reporting_System.Data;
+using Reporting_System.Security;
 using Reporting_System.Storage;
 
 namespace Reporting_System.Controllers;
 
+[Authorize]
 public class DataSourcesController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IReportFileStore _store;
+    private readonly CurrentUserContext _access;
 
-    public DataSourcesController(AppDbContext db, IReportFileStore store)
+    public DataSourcesController(AppDbContext db, IReportFileStore store, CurrentUserContext access)
     {
         _db = db;
         _store = store;
+        _access = access;
     }
 
     public async Task<IActionResult> Index()
     {
-        var items = await _db.DataSources.OrderByDescending(d => d.UpdatedAt).ToListAsync();
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return RedirectToAction("Index", "Admin");
+
+        var items = await _db.DataSources
+            .Where(d => d.CompanyId == companyId)
+            .OrderByDescending(d => d.UpdatedAt)
+            .ToListAsync();
+
+        ViewBag.CanUpload = await _access.CanDesignAsync();
+        ViewBag.CanDelete = await _access.IsMasterAsync() || await _access.IsAdminAsync();
         return View(items);
     }
 
-    public IActionResult Upload() => View();
+    public async Task<IActionResult> Upload()
+    {
+        if (!await _access.CanDesignAsync()) return Forbid();
+        return View();
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Upload(string name, IFormFile? file, string? rawJson)
     {
+        if (!await _access.CanDesignAsync()) return Forbid();
+
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return Forbid();
+
         string? jsonText = null;
 
         if (file != null && file.Length > 0)
@@ -57,7 +80,7 @@ public class DataSourcesController : Controller
             return View();
         }
 
-        var dataSource = new Data.Entities.DataSource { Name = name };
+        var dataSource = new Data.Entities.DataSource { CompanyId = companyId.Value, Name = name };
         var relPath = $"datasources/{dataSource.Id}.json";
         await _store.SaveTextAsync(relPath, jsonText);
         dataSource.FileRelativePath = relPath;
@@ -70,7 +93,7 @@ public class DataSourcesController : Controller
 
     public async Task<IActionResult> Preview(Guid id)
     {
-        var ds = await _db.DataSources.FindAsync(id);
+        var ds = await GetOwnedDataSourceAsync(id);
         if (ds == null) return NotFound();
 
         var jsonText = await _store.ReadAllTextAsync(ds.FileRelativePath);
@@ -86,7 +109,9 @@ public class DataSourcesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var ds = await _db.DataSources.FindAsync(id);
+        if (!await _access.IsMasterAsync() && !await _access.IsAdminAsync()) return Forbid();
+
+        var ds = await GetOwnedDataSourceAsync(id);
         if (ds == null) return NotFound();
 
         var inUseByTemplate = await _db.Templates.AnyAsync(t => t.DefaultDataSourceId == id);
@@ -100,5 +125,12 @@ public class DataSourcesController : Controller
         _db.DataSources.Remove(ds);
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<Data.Entities.DataSource?> GetOwnedDataSourceAsync(Guid id)
+    {
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return null;
+        return await _db.DataSources.FirstOrDefaultAsync(d => d.Id == id && d.CompanyId == companyId);
     }
 }

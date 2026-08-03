@@ -1,38 +1,52 @@
-using DevExpress.XtraPrinting;
-using DevExpress.XtraReports.Services;
 using DevExpress.XtraReports.UI;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json.Linq;
 using Reporting_System.Data;
 using Reporting_System.Data.Entities;
+using Reporting_System.Security;
 using Reporting_System.Storage;
-using System.Text;
 
 namespace Reporting_System.Controllers;
 
+[Authorize]
 public class TemplatesController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IReportFileStore _store;
+    private readonly CurrentUserContext _access;
 
-    public TemplatesController(AppDbContext db, IReportFileStore store)
+    public TemplatesController(AppDbContext db, IReportFileStore store, CurrentUserContext access)
     {
         _db = db;
         _store = store;
+        _access = access;
     }
 
     public async Task<IActionResult> Index()
     {
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return RedirectToAction("Index", "Admin");
+
         var templates = await _db.Templates
+            .Where(t => t.CompanyId == companyId)
             .Include(t => t.Versions)
             .Include(t => t.DefaultDataSource)
             .OrderByDescending(t => t.UpdatedAt)
             .ToListAsync();
+
+        ViewBag.CanDesign = await _access.CanDesignAsync();
+        ViewBag.CanPreview = await _access.CanPreviewAsync();
+        ViewBag.CanDelete = await _access.IsMasterAsync() || await _access.IsAdminAsync();
         return View(templates);
     }
 
-    public IActionResult New() => View();
+    public async Task<IActionResult> New()
+    {
+        if (!await _access.CanDesignAsync()) return Forbid();
+        return View();
+    }
 
     // Creates a template (blank layout or an uploaded .repx) together with the
     // JSON data source it should be designed against — both are required so the
@@ -48,6 +62,11 @@ public class TemplatesController : Controller
         IFormFile? jsonFile,
         string? rawJson)
     {
+        if (!await _access.CanDesignAsync()) return Forbid();
+
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return Forbid();
+
         bool isUpload = mode == "upload";
 
         if (string.IsNullOrWhiteSpace(name))
@@ -81,6 +100,7 @@ public class TemplatesController : Controller
         // Data source first
         var dataSource = new Data.Entities.DataSource
         {
+            CompanyId = companyId.Value,
             Name = string.IsNullOrWhiteSpace(dataSourceName) ? $"{name} Data" : dataSourceName
         };
         var dsRelPath = $"datasources/{dataSource.Id}.json";
@@ -92,6 +112,7 @@ public class TemplatesController : Controller
         // Template + its first version
         var template = new Template
         {
+            CompanyId = companyId.Value,
             Name = name,
             Type = type,
             Origin = isUpload ? TemplateOrigin.Uploaded : TemplateOrigin.Created,
@@ -129,7 +150,9 @@ public class TemplatesController : Controller
         Guid id,
         [FromServices] DevExpress.XtraReports.Web.ReportDesigner.Services.IReportDesignerModelBuilder modelBuilder)
     {
-        var template = await _db.Templates.FindAsync(id);
+        if (!await _access.CanDesignAsync()) return Forbid();
+
+        var template = await GetOwnedTemplateAsync(id);
         if (template == null) return NotFound();
 
         ViewBag.TemplateId = id;
@@ -140,7 +163,9 @@ public class TemplatesController : Controller
 
     public async Task<IActionResult> Preview(Guid id)
     {
-        var template = await _db.Templates.FindAsync(id);
+        if (!await _access.CanPreviewAsync()) return Forbid();
+
+        var template = await GetOwnedTemplateAsync(id);
         if (template == null) return NotFound();
 
         if (template.CurrentVersionId == null)
@@ -156,34 +181,26 @@ public class TemplatesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Export(Guid id, string format, [FromServices] IReportProvider reportProvider)
-    {
-        var template = await _db.Templates.FindAsync(id);
-        if (template == null) return NotFound();
-
-        var report = reportProvider.GetReport(id.ToString(), null!);
-        report.CreateDocument();
-
-        using var ms = new MemoryStream();
-        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
-        {
-            report.ExportToCsv(ms, new CsvExportOptions(",", Encoding.UTF8, TextExportMode.Text));
-            return File(ms.ToArray(), "text/csv", $"{template.Name}.csv");
-        }
-
-        report.ExportToPdf(ms);
-        return File(ms.ToArray(), "application/pdf", $"{template.Name}.pdf");
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var template = await _db.Templates.FindAsync(id);
+        // Deletion isn't one of the grantable permissions — masters (and admin) only.
+        if (!await _access.IsMasterAsync() && !await _access.IsAdminAsync()) return Forbid();
+
+        var template = await GetOwnedTemplateAsync(id);
         if (template == null) return NotFound();
 
         _db.Templates.Remove(template);
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
+    }
+
+    // Loads a template only if it belongs to the current user's company —
+    // returns null both when it doesn't exist and when it belongs to someone
+    // else's company, so callers can't distinguish the two (NotFound either way).
+    private async Task<Template?> GetOwnedTemplateAsync(Guid id)
+    {
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return null;
+        return await _db.Templates.FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
     }
 }

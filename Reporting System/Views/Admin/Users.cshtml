@@ -1,0 +1,48 @@
+@model List<ApplicationUser>
+@{
+    ViewData["Title"] = "Admin - All Users";
+    var roleByUserId = (Dictionary<Guid, string>)ViewBag.RoleByUserId;
+}
+
+<h2>All Users</h2>
+<a asp-action="Index">&larr; Back to Companies</a>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger mt-3">@TempData["Error"]</div>
+}
+
+<table class="table table-hover align-middle mt-3">
+    <thead>
+        <tr>
+            <th>Company</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var u in Model)
+        {
+            var role = roleByUserId[u.Id];
+            <tr>
+                <td>@(u.Company?.Name ?? "—")</td>
+                <td>@u.DisplayName</td>
+                <td>@u.Email</td>
+                <td><span class="badge bg-secondary">@role</span></td>
+                <td>
+                    @if (role == "CompanySubaccount")
+                    {
+                        <form asp-action="DeleteUser" method="post"
+                              onsubmit="return confirm('Remove @u.DisplayName?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="userId" value="@u.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

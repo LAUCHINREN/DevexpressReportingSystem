@@ -1,0 +1,61 @@
+@model List<Company>
+@{
+    ViewData["Title"] = "Admin - Companies";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Companies</h2>
+    <a asp-action="Users" class="btn btn-outline-secondary">View All Users</a>
+</div>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">No companies have registered yet.</div>
+}
+else
+{
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Users</th>
+                <th>Max Subaccounts</th>
+                <th>Registered</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in Model)
+            {
+                var subaccountCount = c.Users.Count(u => u.CompanyId == c.Id) - 1; // minus the master
+                <tr>
+                    <td>@c.Name</td>
+                    <td>@c.Users.Count</td>
+                    <td>@c.MaxSubaccounts</td>
+                    <td>@c.CreatedAt.ToLocalTime().ToString("g")</td>
+                    <td>
+                        <div class="d-flex gap-2">
+                            <form asp-action="SetLimit" method="post" class="d-flex gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="companyId" value="@c.Id" />
+                                <input type="number" name="maxSubaccounts" value="@c.MaxSubaccounts" min="0" class="form-control form-control-sm" style="width: 90px;" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Update Limit</button>
+                            </form>
+                            <form asp-action="DeleteCompany" method="post"
+                                  onsubmit="return confirm('Delete &quot;@c.Name&quot; and ALL its users, templates, and data sources? This cannot be undone.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="companyId" value="@c.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete Company</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
