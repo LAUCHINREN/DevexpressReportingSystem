@@ -14,6 +14,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<TemplateVersion> TemplateVersions => Set<TemplateVersion>();
     public DbSet<DataSource> DataSources => Set<DataSource>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +60,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasOne(d => d.Company)
                 .WithMany()
                 .HasForeignKey(d => d.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ApiKey>(e =>
+        {
+            e.HasIndex(k => k.CompanyId);
+            e.HasIndex(k => k.KeyHash).IsUnique();
+            e.HasOne(k => k.Company)
+                .WithMany()
+                .HasForeignKey(k => k.CompanyId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

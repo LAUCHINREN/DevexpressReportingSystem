@@ -50,7 +50,7 @@ public class AdminController : Controller
     }
 
     // Removes a company entirely: every user (master + subaccounts), every
-    // template/data source it owns, and the underlying stored file bytes.
+    // template/data source it owns, its API keys, and the underlying stored file bytes.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteCompany(Guid companyId)
@@ -61,6 +61,7 @@ public class AdminController : Controller
         var templates = await _db.Templates.Include(t => t.Versions)
             .Where(t => t.CompanyId == companyId).ToListAsync();
         var dataSources = await _db.DataSources.Where(d => d.CompanyId == companyId).ToListAsync();
+        var apiKeys = await _db.ApiKeys.Where(k => k.CompanyId == companyId).ToListAsync();
 
         foreach (var version in templates.SelectMany(t => t.Versions))
             _store.Delete(version.FileRelativePath);
@@ -78,6 +79,7 @@ public class AdminController : Controller
 
         _db.Templates.RemoveRange(templates);
         _db.DataSources.RemoveRange(dataSources);
+        _db.ApiKeys.RemoveRange(apiKeys);
         await _db.SaveChangesAsync();
 
         foreach (var user in company.Users.ToList())

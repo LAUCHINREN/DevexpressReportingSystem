@@ -1,0 +1,78 @@
+@model List<ApiKey>
+@{
+    ViewData["Title"] = "API Keys";
+}
+
+<h2>API Keys</h2>
+<p class="text-muted">Used by external systems to call the render API on your company's behalf.</p>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+@if (TempData["NewKey"] != null)
+{
+    <div class="alert alert-success">
+        <strong>Key created.</strong> Copy it now — this is the only time it will be shown.
+        <div class="input-group mt-2">
+            <input type="text" class="form-control font-monospace" value="@TempData["NewKey"]" readonly
+                   onclick="this.select()" />
+        </div>
+    </div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">No API keys yet.</div>
+}
+else
+{
+    @foreach (var k in Model)
+    {
+        <div class="card mb-3">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-1">
+                        @k.Name
+                        @if (k.IsActive)
+                        {
+                            <span class="badge bg-success">Active</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Revoked</span>
+                        }
+                    </h5>
+                    <span class="text-muted font-monospace">@(k.Prefix)&hellip;</span>
+                    <div class="text-muted small mt-1">
+                        Created @k.CreatedAt.ToLocalTime().ToString("g")
+                        &middot;
+                        Last used @(k.LastUsedAt?.ToLocalTime().ToString("g") ?? "never")
+                    </div>
+                </div>
+                @if (k.IsActive)
+                {
+                    <form asp-action="Revoke" method="post"
+                          onsubmit="return confirm('Revoke &quot;@k.Name&quot;? Anything using this key will stop working immediately.');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@k.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Revoke</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+}
+
+<hr />
+
+<h4>Create a key</h4>
+<form asp-action="Create" method="post" style="max-width: 480px;">
+    @Html.AntiForgeryToken()
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <input type="text" name="name" class="form-control" placeholder="e.g. Production integration" required />
+    </div>
+    <button type="submit" class="btn btn-primary">Create Key</button>
+</form>
