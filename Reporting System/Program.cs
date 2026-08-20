@@ -7,6 +7,7 @@ using DevExpress.XtraReports.Services;
 using DevExpress.XtraReports.Web.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 using Reporting_System.Data;
 using Reporting_System.Data.Entities;
 using Reporting_System.Reporting;
@@ -16,7 +17,28 @@ using ReportLib.Lib.CustomFunctions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "Reporting System API", Version = "v1" });
+    // Only the /api/v1 endpoints belong here — the MVC pages aren't a JSON API.
+    options.DocInclusionPredicate((_, apiDesc) => apiDesc.RelativePath?.StartsWith("api/") == true);
+
+    options.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        Description = "An API key created from the ApiKeys page, e.g. \"rk_live_...\""
+    });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        { new OpenApiSecuritySchemeReference("ApiKey", document), new List<string>() }
+    });
+});
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AppDb")));
@@ -38,6 +60,13 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LogoutPath = "/Account/Logout";
 });
 
+// Adds the API key scheme alongside Identity's cookie scheme — doesn't touch
+// the default scheme, so the browser UI's login is unaffected. Endpoints opt
+// into this one explicitly via [Authorize(AuthenticationSchemes = "ApiKey")].
+builder.Services.AddAuthentication()
+    .AddScheme<ApiKeyAuthenticationOptions, ApiKeyAuthenticationHandler>(
+        ApiKeyAuthenticationOptions.SchemeName, options => { });
+
 builder.Services.Configure<S3StorageOptions>(builder.Configuration.GetSection("S3"));
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
 builder.Services.AddAWSService<IAmazonS3>();
@@ -45,6 +74,7 @@ builder.Services.AddAWSService<IAmazonS3>();
 builder.Services.AddScoped<IReportFileStore, S3ReportFileStore>();
 builder.Services.AddScoped<CurrentUserContext>();
 builder.Services.AddScoped<ReportGenerationService>();
+builder.Services.AddScoped<ReportRenderService>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddDevExpressControls();
@@ -85,6 +115,12 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseDevExpressControls();
+
+app.UseSwagger();
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "Reporting System API v1");
+});
 
 if (!app.Environment.IsDevelopment())
 {

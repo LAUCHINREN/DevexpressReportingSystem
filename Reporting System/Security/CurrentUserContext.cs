@@ -41,7 +41,12 @@ public class CurrentUserContext
     public async Task<Guid?> GetCompanyIdAsync()
     {
         await EnsureLoadedAsync();
-        return _user?.CompanyId;
+        if (_user != null) return _user.CompanyId;
+
+        // No signed-in user (e.g. an API-key-authenticated request) — fall
+        // back to the company claim ApiKeyAuthenticationHandler issues.
+        var claim = _httpContextAccessor.HttpContext?.User.FindFirst(ApiKeyAuthenticationHandler.CompanyIdClaimType);
+        return claim != null && Guid.TryParse(claim.Value, out var companyId) ? companyId : null;
     }
 
     public async Task<bool> IsAdminAsync()
