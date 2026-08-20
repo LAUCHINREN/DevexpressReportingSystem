@@ -25,6 +25,8 @@
   </Target>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.100.9" />
+    <PackageReference Include="AWSSDK.S3" Version="4.0.102.2" />
     <PackageReference Include="DevExpress.AspNetCore.Reporting" Version="25.1.6" />
     <PackageReference Include="DevExpress.Reporting.Core" Version="25.1.6" />
     <PackageReference Include="DevExpress.Drawing.Skia" Version="25.1.6" />

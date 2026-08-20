@@ -1,3 +1,4 @@
+using Amazon.S3;
 using DevExpress.AspNetCore;
 using DevExpress.AspNetCore.Reporting;
 using DevExpress.XtraReports.Expressions;
@@ -37,7 +38,11 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LogoutPath = "/Account/Logout";
 });
 
-builder.Services.AddScoped<IReportFileStore, DbReportFileStore>();
+builder.Services.Configure<S3StorageOptions>(builder.Configuration.GetSection("S3"));
+builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
+builder.Services.AddAWSService<IAmazonS3>();
+
+builder.Services.AddScoped<IReportFileStore, S3ReportFileStore>();
 builder.Services.AddScoped<CurrentUserContext>();
 builder.Services.AddScoped<ReportGenerationService>();
 
