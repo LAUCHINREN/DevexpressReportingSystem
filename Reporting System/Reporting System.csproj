@@ -1,10 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Reporting_System</RootNamespace>
+    <UserSecretsId>87805852-f3ab-4904-beeb-845a59de8f93</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
