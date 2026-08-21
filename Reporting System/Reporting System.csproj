@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Reporting_System</RootNamespace>
+    <AssemblyName>ReportingSystem</AssemblyName>
     <UserSecretsId>87805852-f3ab-4904-beeb-845a59de8f93</UserSecretsId>
   </PropertyGroup>
 

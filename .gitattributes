@@ -1,0 +1,4 @@
+# Elastic Beanstalk's Linux platform runs these as shell scripts — CRLF line
+# endings would break the #!/bin/bash shebang and fail deployment silently.
+# Force LF regardless of core.autocrlf on Windows dev machines.
+*.sh text eol=lf
