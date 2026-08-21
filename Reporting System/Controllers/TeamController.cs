@@ -41,7 +41,7 @@ public class TeamController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateSubaccount(string displayName, string email, string password)
+    public async Task<IActionResult> CreateSubaccount(string displayName, string email, string password, string confirmPassword)
     {
         var master = await _userManager.GetUserAsync(User);
         if (master?.CompanyId == null) return Forbid();
@@ -58,6 +58,12 @@ public class TeamController : Controller
         if (string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
         {
             TempData["Error"] = "Name, email, and password are all required.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (password != confirmPassword)
+        {
+            TempData["Error"] = "Passwords do not match.";
             return RedirectToAction(nameof(Index));
         }
 

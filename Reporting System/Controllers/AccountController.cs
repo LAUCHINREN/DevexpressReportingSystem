@@ -25,7 +25,7 @@ public class AccountController : Controller
     // Subaccounts are never self-registered — only a master can create those.
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Register(string companyName, string displayName, string email, string password)
+    public async Task<IActionResult> Register(string companyName, string displayName, string email, string password, string confirmPassword)
     {
         if (string.IsNullOrWhiteSpace(companyName))
             ModelState.AddModelError("", "Company name is required.");
@@ -35,6 +35,8 @@ public class AccountController : Controller
             ModelState.AddModelError("", "Email is required.");
         if (string.IsNullOrWhiteSpace(password))
             ModelState.AddModelError("", "Password is required.");
+        else if (password != confirmPassword)
+            ModelState.AddModelError("", "Passwords do not match.");
 
         if (!ModelState.IsValid) return View();
 
