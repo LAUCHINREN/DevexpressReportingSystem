@@ -1,0 +1,59 @@
+@model ApplicationUser
+@{
+    ViewData["Title"] = "Your Profile";
+}
+
+<h2>Your Profile</h2>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <h4>Profile details</h4>
+        <form asp-action="UpdateProfile" method="post" style="max-width: 420px;">
+            @Html.AntiForgeryToken()
+            <div class="mb-3">
+                <label class="form-label">Name</label>
+                <input type="text" name="displayName" class="form-control" value="@Model.DisplayName" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" name="email" class="form-control" value="@Model.Email" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Current password</label>
+                <input type="password" name="currentPassword" class="form-control" required />
+                <div class="form-text">Required to confirm changes to your profile.</div>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+        </form>
+    </div>
+
+    <div class="col-md-6">
+        <h4>Change password</h4>
+        <form asp-action="ChangePassword" method="post" style="max-width: 420px;">
+            @Html.AntiForgeryToken()
+            <div class="mb-3">
+                <label class="form-label">Current password</label>
+                <input type="password" name="currentPassword" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">New password</label>
+                <input type="password" name="newPassword" class="form-control" required minlength="8" />
+                <div class="form-text">At least 8 characters.</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Confirm new password</label>
+                <input type="password" name="confirmNewPassword" class="form-control" required minlength="8" />
+            </div>
+            <button type="submit" class="btn btn-primary">Change Password</button>
+        </form>
+    </div>
+</div>

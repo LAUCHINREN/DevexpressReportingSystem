@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Reporting_System.Data;
@@ -67,6 +68,96 @@ public class AccountController : Controller
         await _signInManager.SignInAsync(user, isPersistent: false);
 
         return RedirectToAction("Index", "Templates");
+    }
+
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Profile()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return NotFound();
+
+        return View(user);
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateProfile(string displayName, string email, string currentPassword)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(email))
+        {
+            TempData["Error"] = "Name and email are required.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        if (string.IsNullOrWhiteSpace(currentPassword) || !await _userManager.CheckPasswordAsync(user, currentPassword))
+        {
+            TempData["Error"] = "Current password is incorrect.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        user.DisplayName = displayName;
+
+        if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        {
+            var setEmailResult = await _userManager.SetEmailAsync(user, email);
+            if (!setEmailResult.Succeeded)
+            {
+                TempData["Error"] = string.Join(" ", setEmailResult.Errors.Select(e => e.Description));
+                return RedirectToAction(nameof(Profile));
+            }
+
+            var setUserNameResult = await _userManager.SetUserNameAsync(user, email);
+            if (!setUserNameResult.Succeeded)
+            {
+                TempData["Error"] = string.Join(" ", setUserNameResult.Errors.Select(e => e.Description));
+                return RedirectToAction(nameof(Profile));
+            }
+        }
+        else
+        {
+            await _userManager.UpdateAsync(user);
+        }
+
+        await _signInManager.RefreshSignInAsync(user);
+        TempData["Success"] = "Profile updated.";
+        return RedirectToAction(nameof(Profile));
+    }
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(string currentPassword, string newPassword, string confirmNewPassword)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(currentPassword) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            TempData["Error"] = "Current and new password are required.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        if (newPassword != confirmNewPassword)
+        {
+            TempData["Error"] = "New passwords do not match.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        var result = await _userManager.ChangePasswordAsync(user, currentPassword, newPassword);
+        if (!result.Succeeded)
+        {
+            TempData["Error"] = string.Join(" ", result.Errors.Select(e => e.Description));
+            return RedirectToAction(nameof(Profile));
+        }
+
+        await _signInManager.RefreshSignInAsync(user);
+        TempData["Success"] = "Password changed.";
+        return RedirectToAction(nameof(Profile));
     }
 
     [HttpGet]
