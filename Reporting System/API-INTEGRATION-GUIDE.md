@@ -31,10 +31,15 @@ authentication mechanism. Every request is independently authenticated.
 ## 3. Base URL
 
 ```
-https://<your-deployed-host>/api/v1
+https://d39zcb5tm14rxf.cloudfront.net/api/v1
 ```
 
 (`https://localhost:44379/api/v1` during local development.)
+
+**Always use the HTTPS address.** The application is also reachable over plain
+HTTP on its Elastic Beanstalk hostname, but your API key would travel across the
+network in clear text — anyone able to observe the connection could read it and
+use it as you. Point your integration at the HTTPS URL and nothing else.
 
 ## 4. Endpoints
 
@@ -114,13 +119,28 @@ exactly as received.
 | `404 Not Found` | Template doesn't exist, or doesn't belong to your company (both cases look identical — this is intentional, so a key can never be used to probe for other companies' template IDs) |
 | `400 Bad Request` | Request body is missing `data`, or `format` isn't `"pdf"` |
 | `422 Unprocessable Entity` | The template couldn't be rendered with the data you sent |
+| `429 Too Many Requests` | You've exceeded the rate limit — see below |
 
-## 7. Interactive documentation
+## 7. Rate limits
+
+Requests are limited to **60 per minute per API key**. The limit is counted
+against the key itself, not your IP address, so multiple servers sharing one key
+share one budget — and issuing a separate key per integration gives each its own.
+
+Exceeding it returns `429 Too Many Requests`. Nothing is rendered and nothing is
+charged against your account; the request simply didn't happen.
+
+If you're rendering in bulk — a monthly payroll run, for example — pace the loop
+rather than firing every request at once, and treat a `429` as "wait and retry"
+rather than a failure. A short delay between calls, or a retry after a pause on
+receiving `429`, is enough.
+
+## 8. Interactive documentation
 
 The same three endpoints are also documented at `/swagger`, with a "try it out" option —
 useful for exploring the API without writing any integration code first.
 
-## 8. Key management
+## 9. Key management
 
 - One company can hold multiple keys — for example, separate keys per integration or environment.
 - **Revoke** a key from the API Keys page the moment it's no longer needed, or if it may have leaked. Revocation takes effect immediately — the very next request using that key is rejected.
