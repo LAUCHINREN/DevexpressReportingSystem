@@ -53,6 +53,13 @@ public class DataSourcesController : Controller
         if (companyId == null) return Forbid();
 
         string? jsonText = null;
+        long suppliedBytes = file?.Length ?? rawJson?.Length ?? 0;
+
+        if (ReportTemplateValidator.ValidateJsonSize(suppliedBytes) is string sizeError)
+        {
+            ModelState.AddModelError("", sizeError);
+            return View();
+        }
 
         if (file != null && file.Length > 0)
         {

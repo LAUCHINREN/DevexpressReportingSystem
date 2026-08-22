@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Reporting_System.Data;
 using Reporting_System.Data.Entities;
+using Reporting_System.Security;
 
 namespace Reporting_System.Controllers;
 
@@ -26,6 +28,7 @@ public class AccountController : Controller
     // Subaccounts are never self-registered — only a master can create those.
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(RateLimitPolicies.Credentials)]
     public async Task<IActionResult> Register(string companyName, string displayName, string email, string password, string confirmPassword)
     {
         if (string.IsNullOrWhiteSpace(companyName))
@@ -169,11 +172,25 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(RateLimitPolicies.Credentials)]
     public async Task<IActionResult> Login(string email, string password, string? returnUrl = null)
     {
-        var result = await _signInManager.PasswordSignInAsync(email, password, isPersistent: false, lockoutOnFailure: false);
+        // lockoutOnFailure counts failed attempts and locks the account per the
+        // Lockout options in Program.cs — without it, passwords can be guessed
+        // at unlimited speed.
+        var result = await _signInManager.PasswordSignInAsync(email, password, isPersistent: false, lockoutOnFailure: true);
+
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError("", "This account is temporarily locked after too many failed sign-in attempts. Try again in a few minutes.");
+            ViewBag.ReturnUrl = returnUrl;
+            return View();
+        }
+
         if (!result.Succeeded)
         {
+            // Deliberately identical for a wrong password and an unknown email —
+            // a distinguishable message would let an attacker enumerate accounts.
             ModelState.AddModelError("", "Invalid email or password.");
             ViewBag.ReturnUrl = returnUrl;
             return View();

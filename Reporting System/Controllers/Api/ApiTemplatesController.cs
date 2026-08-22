@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Reporting_System.Data;
 using Reporting_System.Security;
@@ -20,6 +21,7 @@ namespace Reporting_System.Controllers.Api;
 [ApiController]
 [Route("api/v1/templates")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationOptions.SchemeName)]
+[EnableRateLimiting(RateLimitPolicies.Api)]
 public class ApiTemplatesController : ControllerBase
 {
     private readonly AppDbContext _db;

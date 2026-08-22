@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Reporting_System.Data;
 using Reporting_System.Reporting;
@@ -21,6 +22,7 @@ public class RenderRequest
 [ApiController]
 [Route("api/v1/reports")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationOptions.SchemeName)]
+[EnableRateLimiting(RateLimitPolicies.Api)]
 public class ReportsController : ControllerBase
 {
     private readonly AppDbContext _db;

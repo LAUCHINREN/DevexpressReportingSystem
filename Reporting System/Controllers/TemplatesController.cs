@@ -73,21 +73,44 @@ public class TemplatesController : Controller
             ModelState.AddModelError("", "Name is required.");
         if (isUpload && (repxFile == null || repxFile.Length == 0))
             ModelState.AddModelError("", "Please choose a .repx file to upload, or switch to Create Blank.");
+        else if (isUpload && ReportTemplateValidator.ValidateRepx(repxFile!) is string repxError)
+            ModelState.AddModelError("", repxError);
 
         string? jsonText = null;
+        // Tracks a data source that was supplied but rejected, so the "required"
+        // message below doesn't also fire and contradict the real reason.
+        bool jsonRejected = false;
+
         if (jsonFile != null && jsonFile.Length > 0)
         {
-            using var reader = new StreamReader(jsonFile.OpenReadStream());
-            jsonText = await reader.ReadToEndAsync();
+            if (ReportTemplateValidator.ValidateJsonSize(jsonFile.Length) is string sizeError)
+            {
+                ModelState.AddModelError("", sizeError);
+                jsonRejected = true;
+            }
+            else
+            {
+                using var reader = new StreamReader(jsonFile.OpenReadStream());
+                jsonText = await reader.ReadToEndAsync();
+            }
         }
         else if (!string.IsNullOrWhiteSpace(rawJson))
         {
-            jsonText = rawJson;
+            if (ReportTemplateValidator.ValidateJsonSize(rawJson.Length) is string sizeError)
+            {
+                ModelState.AddModelError("", sizeError);
+                jsonRejected = true;
+            }
+            else
+            {
+                jsonText = rawJson;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(jsonText))
         {
-            ModelState.AddModelError("", "A JSON data source (file or pasted) is required.");
+            if (!jsonRejected)
+                ModelState.AddModelError("", "A JSON data source (file or pasted) is required.");
         }
         else
         {

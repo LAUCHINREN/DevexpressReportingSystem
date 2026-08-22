@@ -5,9 +5,12 @@ using DevExpress.XtraReports.Expressions;
 using DevExpress.XtraReports.Security;
 using DevExpress.XtraReports.Services;
 using DevExpress.XtraReports.Web.Extensions;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using System.Net;
+using System.Threading.RateLimiting;
 using Reporting_System.Data;
 using Reporting_System.Data.Entities;
 using Reporting_System.Reporting;
@@ -49,6 +52,12 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
         options.Password.RequireNonAlphanumeric = false;
         options.Password.RequireUppercase = false;
         options.SignIn.RequireConfirmedAccount = false;
+
+        // Brute-force protection. AllowedForNewUsers matters: without it, every
+        // account created from now on would be exempt from lockout entirely.
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
     })
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
@@ -66,6 +75,52 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddAuthentication()
     .AddScheme<ApiKeyAuthenticationOptions, ApiKeyAuthenticationHandler>(
         ApiKeyAuthenticationOptions.SchemeName, options => { });
+
+// Behind Elastic Beanstalk's nginx, every request reaches Kestrel from
+// localhost. Without this the rate limiter would drop every user into a single
+// partition keyed on the proxy's own address — one attacker could then exhaust
+// the limit for everybody — and the app would never see the original scheme.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Trust only the local reverse proxy, not arbitrary senders of the header.
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+});
+
+// Account lockout stops password guessing against a single account; this caps
+// how fast an attacker can work across many accounts, and stops one API key
+// from monopolising a shared single-instance deployment.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy(RateLimitPolicies.Credentials, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+
+    options.AddPolicy(RateLimitPolicies.Api, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            // Partitioned per API key rather than per IP: a company's integration
+            // server has one address but legitimately high volume, and an IP
+            // partition would let an attacker reset their budget by rotating
+            // addresses. Falls back to IP when no key was supplied at all.
+            partitionKey: context.Request.Headers.Authorization.ToString() is { Length: > 0 } auth
+                ? auth
+                : context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+});
 
 builder.Services.Configure<S3StorageOptions>(builder.Configuration.GetSection("S3"));
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
@@ -95,7 +150,12 @@ builder.Services.ConfigureReportingServices(cfg =>
     cfg.ConfigureReportDesigner(designer => { });
 });
 
-ScriptPermissionManager.GlobalInstance = new ScriptPermissionManager(ExecutionMode.Unrestricted);
+// Templates are uploaded by any self-registered company, so embedded report
+// scripts are untrusted code. Denying them outright removes a remote code
+// execution path that would otherwise bypass every CompanyId check in the app.
+// The custom functions registered below are a separate mechanism and are
+// unaffected — expressions in templates keep working.
+ScriptPermissionManager.GlobalInstance = new ScriptPermissionManager(ExecutionMode.Deny);
 
 // Custom report expression functions (used by REPX templates, e.g. TZ() for timezone conversion)
 CustomFunctions.Register(new SetDateTimezone());
@@ -113,6 +173,10 @@ using (var scope = app.Services.CreateScope())
 {
     await DataSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
 }
+
+// Must run before anything that reads the client's address or the request
+// scheme — that includes HTTPS redirection and the rate limiter below.
+app.UseForwardedHeaders();
 
 app.UseDevExpressControls();
 
@@ -135,6 +199,8 @@ else
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
