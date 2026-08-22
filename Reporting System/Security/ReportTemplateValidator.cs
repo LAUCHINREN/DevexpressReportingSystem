@@ -1,9 +1,9 @@
+using System.Text.RegularExpressions;
 using System.Xml;
-using System.Xml.Linq;
 
 namespace Reporting_System.Security;
 
-// Validates .repx uploads before they reach storage. A .repx is just XML, and a
+// Validates .repx uploads before they reach storage. A .repx is XML, and a
 // DevExpress report can carry embedded C# in a ScriptsSource attribute — on a
 // multi-tenant service that accepts uploads from any self-registered company,
 // that is a remote code execution path straight past every CompanyId check in
@@ -12,8 +12,25 @@ namespace Reporting_System.Security;
 // place.
 public static class ReportTemplateValidator
 {
-    public const long MaxRepxBytes = 5 * 1024 * 1024;
+    public const long MaxRepxBytes = 10 * 1024 * 1024;
     public const long MaxJsonBytes = 5 * 1024 * 1024;
+
+    // A .repx here is a composite file, not a single XML document: the report
+    // layout comes first, optionally followed by <separator name="..." /> and
+    // further payload sections — an "eschema" JSON schema (XML), or a "poco"
+    // section that is raw C# source, which is not XML at all and must never be
+    // fed to an XML parser.
+    //
+    // Only the layout is deserialised into a report, so only the layout can
+    // carry a script that would ever execute. Everything from the first
+    // separator onward is payload this application neither parses nor compiles
+    // (verified: nothing in the codebase reads these sections), so the scan
+    // stops there.
+    private static readonly Regex SeparatorMarker = new(@"<separator\b[^>]*/>", RegexOptions.Compiled);
+
+    // Declarations are stripped so a layout section that itself spans several
+    // concatenated documents still reads as one fragment stream.
+    private static readonly Regex XmlDeclaration = new(@"<\?xml\b[^>]*\?>", RegexOptions.Compiled);
 
     // Returns null when the file is acceptable, otherwise the reason to show.
     public static string? ValidateRepx(IFormFile file)
@@ -27,27 +44,25 @@ public static class ReportTemplateValidator
         if (!Path.GetExtension(file.FileName).Equals(".repx", StringComparison.OrdinalIgnoreCase))
             return "Only .repx report layout files can be uploaded.";
 
-        XDocument doc;
+        string content;
+        using (var reader = new StreamReader(file.OpenReadStream(), detectEncodingFromByteOrderMarks: true))
+        {
+            content = reader.ReadToEnd();
+        }
+
+        var layout = content;
+        if (SeparatorMarker.Match(content) is { Success: true } separator)
+            layout = content[..separator.Index];
+
         try
         {
-            using var stream = file.OpenReadStream();
-            // Prohibiting DTDs blocks XML external entity attacks. This is already
-            // the default on .NET Core; it's set explicitly so the protection is
-            // visible and survives a future refactor.
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings
-            {
-                DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null
-            });
-            doc = XDocument.Load(reader);
+            if (FindEmbeddedScript(XmlDeclaration.Replace(layout, string.Empty)) is string location)
+                return $"This template has embedded scripts ({location}), which aren't allowed. Remove them and upload it again.";
         }
         catch (XmlException ex)
         {
             return $"That file isn't a readable .repx layout: {ex.Message}";
         }
-
-        if (FindEmbeddedScript(doc) is string location)
-            return $"This template has embedded scripts ({location}), which aren't allowed. Remove them and upload it again.";
 
         return null;
     }
@@ -57,24 +72,51 @@ public static class ReportTemplateValidator
             ? $"That JSON data source is {byteCount / 1024 / 1024} MB. The limit is {MaxJsonBytes / 1024 / 1024} MB."
             : null;
 
-    // Report-level scripts live in a ScriptsSource attribute on the layout root,
-    // and individual controls can carry their own. Matching any attribute whose
-    // name mentions "Script" covers the variants rather than only the one case
-    // we happen to know about.
-    private static string? FindEmbeddedScript(XDocument doc)
+    // Streams the whole file as an XML fragment — Fragment conformance is what
+    // permits the several root elements described above. DTDs stay prohibited so
+    // a crafted upload cannot mount an XML external entity attack.
+    private static string? FindEmbeddedScript(string content)
     {
-        foreach (var element in doc.Descendants())
+        var settings = new XmlReaderSettings
         {
-            foreach (var attribute in element.Attributes())
+            ConformanceLevel = ConformanceLevel.Fragment,
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            IgnoreComments = true,
+            IgnoreWhitespace = true
+        };
+
+        using var stringReader = new StringReader(content);
+        using var reader = XmlReader.Create(stringReader, settings);
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element)
+                continue;
+
+            if (IsScriptName(reader.LocalName))
+                return reader.LocalName;
+
+            if (!reader.HasAttributes)
+                continue;
+
+            var elementName = reader.LocalName;
+            while (reader.MoveToNextAttribute())
             {
-                if (attribute.Name.LocalName.Contains("Script", StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(attribute.Value))
-                {
-                    return $"{element.Name.LocalName}.{attribute.Name.LocalName}";
-                }
+                if (IsScriptName(reader.LocalName) && !string.IsNullOrWhiteSpace(reader.Value))
+                    return $"{elementName}.{reader.LocalName}";
             }
+            reader.MoveToElement();
         }
 
         return null;
     }
+
+    // Matched precisely rather than by substring. "Description" contains the
+    // letters "script", so a contains-check rejects ordinary templates — every
+    // real report has Description attributes and none of them are code.
+    private static bool IsScriptName(string name) =>
+        name.Equals("Scripts", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("ScriptsSource", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Scripts.", StringComparison.OrdinalIgnoreCase);
 }
