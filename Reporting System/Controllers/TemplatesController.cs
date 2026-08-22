@@ -202,6 +202,52 @@ public class TemplatesController : Controller
         return View();
     }
 
+    // Hands back the stored .repx layout itself, so a design can be taken into
+    // the desktop Report Designer, kept as a backup, or moved to another system.
+    // Gated on Design rather than Preview: the layout is the source artifact,
+    // and someone granted only Preview should not be able to take a copy of it.
+    public async Task<IActionResult> Download(Guid id)
+    {
+        if (!await _access.CanDesignAsync()) return Forbid();
+
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return NotFound();
+
+        // Loaded with CurrentVersion here rather than through GetOwnedTemplateAsync,
+        // which doesn't include it — every other caller would pay for the join.
+        var template = await _db.Templates
+            .Include(t => t.CurrentVersion)
+            .FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
+        if (template == null) return NotFound();
+
+        if (template.CurrentVersion == null)
+        {
+            TempData["Error"] = "This template has no saved design yet, so there's nothing to download.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = await _store.ReadAllBytesAsync(template.CurrentVersion.FileRelativePath);
+        }
+        catch (FileNotFoundException)
+        {
+            TempData["Error"] = "The stored layout file for this template is missing.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        return File(bytes, "application/octet-stream", $"{SafeFileName(template.Name)}.repx");
+    }
+
+    // Template names are free text, so they can carry path separators or
+    // characters that break the Content-Disposition header.
+    private static string SafeFileName(string name)
+    {
+        var cleaned = new string(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(cleaned) ? "template" : cleaned;
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)

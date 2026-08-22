@@ -56,6 +56,10 @@ else
                         {
                             <a asp-action="Preview" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">Preview</a>
                         }
+                        @if (canDesign && t.CurrentVersionId != null)
+                        {
+                            <a asp-action="Download" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">Download .repx</a>
+                        }
                         @if (canDelete)
                         {
                             <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="d-inline"
