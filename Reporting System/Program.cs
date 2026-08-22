@@ -67,7 +67,26 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.LogoutPath = "/Account/Logout";
+
+    // CloudFront answers on port 80 and redirects to HTTPS — but the browser
+    // has already sent the request, and the cookie with it, before that
+    // redirect arrives. Secure makes the browser withhold the cookie from any
+    // plaintext request, so there is nothing on the wire to intercept.
+    // Browsers exempt localhost, so development over http still works.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+
+    // Both are already the framework defaults; stated explicitly so the
+    // protections are visible in one place and survive a future default change.
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
 });
+
+// The antiforgery cookie is deliberately NOT set to SecurePolicy.Always. Unlike
+// the Identity cookie, which only stamps a flag, the antiforgery system checks
+// HttpContext.Request.IsHttps and throws outright when it is false. That would
+// break local development over http, and behind CloudFront the app only sees
+// https if X-Forwarded-Proto survives the platform's nginx — a dependency not
+// worth taking for a token that is not itself a credential.
 
 // Adds the API key scheme alongside Identity's cookie scheme — doesn't touch
 // the default scheme, so the browser UI's login is unaffected. Endpoints opt
