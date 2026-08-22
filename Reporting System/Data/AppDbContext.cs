@@ -15,6 +15,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<DataSource> DataSources => Set<DataSource>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<RenderLog> RenderLogs => Set<RenderLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -71,6 +72,26 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
                 .WithMany()
                 .HasForeignKey(k => k.CompanyId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RenderLog>(e =>
+        {
+            // The Activity page and any future quota check both read
+            // "this company's rows, newest first".
+            e.HasIndex(l => new { l.CompanyId, l.CreatedAt });
+
+            e.HasOne(l => l.Company)
+                .WithMany()
+                .HasForeignKey(l => l.CompanyId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // SetNull rather than Cascade: deleting a template must not erase
+            // the record that it was rendered. TemplateName keeps the row
+            // readable afterwards.
+            e.HasOne(l => l.Template)
+                .WithMany()
+                .HasForeignKey(l => l.TemplateId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

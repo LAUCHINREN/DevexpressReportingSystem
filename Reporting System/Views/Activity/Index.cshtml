@@ -1,0 +1,102 @@
+@model List<RenderLog>
+@{
+    ViewData["Title"] = "Activity";
+    var keyNames = (Dictionary<Guid, string>)ViewBag.KeyNames;
+    var total = (int)ViewBag.TotalLast30Days;
+    var failed = (int)ViewBag.FailedLast30Days;
+}
+
+<h2>Activity</h2>
+<p class="text-muted">Every report rendered through the API, newest first.</p>
+
+<div class="row mb-4">
+    <div class="col-auto">
+        <div class="card">
+            <div class="card-body py-2 px-3">
+                <div class="h4 mb-0">@total</div>
+                <small class="text-muted">Renders, last 30 days</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-auto">
+        <div class="card">
+            <div class="card-body py-2 px-3">
+                <div class="h4 mb-0 @(failed > 0 ? "text-danger" : "")">@failed</div>
+                <small class="text-muted">Failed, last 30 days</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        No renders recorded yet. Calls to <code>POST /api/v1/reports/{id}/render</code> will appear here.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>When (UTC)</th>
+                    <th>Template</th>
+                    <th>API key</th>
+                    <th>Result</th>
+                    <th class="text-end">Size</th>
+                    <th class="text-end">Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var log in Model)
+                {
+                    <tr>
+                        <td class="text-nowrap">@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td>
+                            @log.TemplateName
+                            @if (log.TemplateId == null)
+                            {
+                                <span class="badge bg-secondary ms-1">deleted</span>
+                            }
+                        </td>
+                        <td>
+                            @if (log.ApiKeyId is Guid id && keyNames.TryGetValue(id, out var name))
+                            {
+                                @name
+                            }
+                            else if (log.ApiKeyId != null)
+                            {
+                                <span class="text-muted">(removed key)</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Web UI</span>
+                            }
+                        </td>
+                        <td>
+                            @if (log.Succeeded)
+                            {
+                                <span class="badge bg-success">OK</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">Failed</span>
+                                <div><small class="text-muted">@log.FailureReason</small></div>
+                            }
+                        </td>
+                        <td class="text-end font-monospace">
+                            @(log.OutputBytes > 0 ? $"{log.OutputBytes / 1024.0:N1} KB" : "—")
+                        </td>
+                        <td class="text-end font-monospace">@log.DurationMs ms</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.Count >= (int)ViewBag.PageSize)
+    {
+        <p class="text-muted"><small>Showing the most recent @ViewBag.PageSize renders.</small></p>
+    }
+}
