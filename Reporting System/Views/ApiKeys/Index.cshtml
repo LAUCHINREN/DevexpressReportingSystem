@@ -16,8 +16,9 @@
     <div class="alert alert-success">
         <strong>Key created.</strong> Copy it now — this is the only time it will be shown.
         <div class="input-group mt-2">
-            <input type="text" class="form-control font-monospace" value="@TempData["NewKey"]" readonly
+            <input type="text" id="newKeyValue" class="form-control font-monospace" value="@TempData["NewKey"]" readonly
                    onclick="this.select()" />
+            <button type="button" class="btn btn-outline-secondary" onclick="copyNewKey(this)">Copy</button>
         </div>
     </div>
 }
@@ -76,3 +77,37 @@ else
     </div>
     <button type="submit" class="btn btn-primary">Create Key</button>
 </form>
+
+@section Scripts {
+    <script>
+        function copyNewKey(button) {
+            var input = document.getElementById('newKeyValue');
+            var restoreLabel = function () { button.textContent = 'Copy'; };
+
+            function fallbackCopy() {
+                input.focus();
+                input.select();
+                input.setSelectionRange(0, input.value.length);
+                try {
+                    document.execCommand('copy');
+                    button.textContent = 'Copied!';
+                } catch {
+                    button.textContent = 'Copy failed';
+                }
+                setTimeout(restoreLabel, 1500);
+            }
+
+            // navigator.clipboard needs a secure context (HTTPS, or localhost)
+            // and is absent on the plain-HTTP Elastic Beanstalk URL — fall back
+            // to the older selection-based copy there.
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(input.value).then(function () {
+                    button.textContent = 'Copied!';
+                    setTimeout(restoreLabel, 1500);
+                }, fallbackCopy);
+            } else {
+                fallbackCopy();
+            }
+        }
+    </script>
+}
