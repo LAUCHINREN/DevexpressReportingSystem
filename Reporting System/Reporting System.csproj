@@ -53,4 +53,17 @@
     <Folder Include="Storage\" />
   </ItemGroup>
 
+  <!--
+    .platform is an Elastic Beanstalk convention, not a .NET one — dotnet publish
+    ignores it unless told otherwise. Without this, the predeploy hook that
+    installs fontconfig (fixing the DevExpress/SkiaSharp designer crash on
+    Amazon Linux 2023) was never present in the deployed package at all, on
+    every deploy since it was added.
+  -->
+  <ItemGroup>
+    <Content Include=".platform\**\*" CopyToPublishDirectory="PreserveNewest">
+      <Link>.platform\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+
 </Project>
