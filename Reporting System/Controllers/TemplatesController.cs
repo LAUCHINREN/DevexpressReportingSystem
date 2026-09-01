@@ -39,6 +39,14 @@ public class TemplatesController : Controller
         ViewBag.CanDesign = await _access.CanDesignAsync();
         ViewBag.CanPreview = await _access.CanPreviewAsync();
         ViewBag.CanDelete = await _access.CanDesignAsync();
+
+        // For the "change data source" dropdown on each row — every data source
+        // the company owns, not just the one a template started with.
+        ViewBag.DataSources = await _db.DataSources
+            .Where(d => d.CompanyId == companyId)
+            .OrderBy(d => d.Name)
+            .ToListAsync();
+
         return View(templates);
     }
 
@@ -167,6 +175,34 @@ public class TemplatesController : Controller
         await _db.SaveChangesAsync();
 
         return RedirectToAction(nameof(Designer), new { id = template.Id });
+    }
+
+    // Rebinds a template to a different data source already uploaded to the
+    // company — e.g. after a template was created against a one-off sample and
+    // now needs to point at the real feed. Both the template and the data
+    // source are re-filtered by CompanyId, not just fetched by id, so neither
+    // a foreign template nor a foreign data source can be named here.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangeDataSource(Guid id, Guid dataSourceId)
+    {
+        if (!await _access.CanDesignAsync()) return Forbid();
+
+        var companyId = await _access.GetCompanyIdAsync();
+        if (companyId == null) return Forbid();
+
+        var template = await _db.Templates.FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
+        if (template == null) return NotFound();
+
+        var dataSource = await _db.DataSources.FirstOrDefaultAsync(d => d.Id == dataSourceId && d.CompanyId == companyId);
+        if (dataSource == null) return NotFound();
+
+        template.DefaultDataSourceId = dataSource.Id;
+        template.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        TempData["Success"] = $"\"{template.Name}\" now uses \"{dataSource.Name}\" as its data source.";
+        return RedirectToAction(nameof(Index));
     }
 
     public async Task<IActionResult> Designer(

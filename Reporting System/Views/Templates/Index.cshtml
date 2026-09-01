@@ -4,6 +4,7 @@
     bool canDesign = ViewBag.CanDesign;
     bool canPreview = ViewBag.CanPreview;
     bool canDelete = ViewBag.CanDelete;
+    var dataSources = (List<Reporting_System.Data.Entities.DataSource>)ViewBag.DataSources;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -17,6 +18,10 @@
 @if (TempData["Error"] != null)
 {
     <div class="alert alert-danger">@TempData["Error"]</div>
+}
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
 }
 
 @if (!Model.Any())
@@ -44,7 +49,26 @@ else
                     <td>@t.Name</td>
                     <td><span class="badge bg-secondary">@t.Type</span></td>
                     <td>@t.Origin</td>
-                    <td>@(t.DefaultDataSource?.Name ?? "—")</td>
+                    <td>
+                        @if (canDesign && dataSources.Any())
+                        {
+                            <form asp-action="ChangeDataSource" method="post" class="d-flex gap-1 align-items-center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <select name="dataSourceId" class="form-select form-select-sm" style="width: auto;">
+                                    @foreach (var ds in dataSources)
+                                    {
+                                        <option value="@ds.Id" selected="@(ds.Id == t.DefaultDataSourceId ? "selected" : null)">@ds.Name</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Change</button>
+                            </form>
+                        }
+                        else
+                        {
+                            @(t.DefaultDataSource?.Name ?? "—")
+                        }
+                    </td>
                     <td>@t.Versions.Count</td>
                     <td>@t.UpdatedAt.ToLocalTime().ToString("g")</td>
                     <td class="text-end">
